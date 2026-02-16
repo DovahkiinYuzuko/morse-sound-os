@@ -1,0 +1,466 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>モールス符号音声変換</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white text-black min-h-screen">
+  <main class="max-w-3xl mx-auto px-6 py-10">
+    <h1 class="text-3xl font-semibold mb-3">モールス符号音声変換</h1>
+    <p class="text-sm mb-6">このサイトは入力されたテキストを音声のモールス符号に変換するサイトです。</p>
+
+    <label for="inputText" class="block text-sm font-medium mb-2">テキスト</label>
+    <textarea
+      id="inputText"
+      class="w-full min-h-44 border border-black p-3 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+      placeholder="テキストを入力"
+    ></textarea>
+
+    <div id="status" class="mt-4 border border-black p-3 text-sm">準備完了</div>
+
+    <div class="mt-6 flex gap-3">
+      <button id="convertButton" class="px-4 py-2 border border-black text-sm hover:bg-black hover:text-white transition-colors">変換</button>
+      <button id="saveButton" class="px-4 py-2 border border-black text-sm opacity-40 cursor-not-allowed" disabled>保存</button>
+    </div>
+
+    <audio id="audioPreview" class="mt-6 w-full" controls></audio>
+  </main>
+
+  <script>
+    const sampleRate = 44100;
+    const unitSec = 0.1;
+    const toneFrequency = 700;
+    const toneAmplitude = 0.24;
+
+    const dit = "・";
+    const dah = "－";
+
+    const MORSE_MAP = {
+      A: `${dit}${dah}`,
+      B: `${dah}${dit}${dit}${dit}`,
+      C: `${dah}${dit}${dah}${dit}`,
+      D: `${dah}${dit}${dit}`,
+      E: `${dit}`,
+      F: `${dit}${dit}${dah}${dit}`,
+      G: `${dah}${dah}${dit}`,
+      H: `${dit}${dit}${dit}${dit}`,
+      I: `${dit}${dit}`,
+      J: `${dit}${dah}${dah}${dah}`,
+      K: `${dah}${dit}${dah}`,
+      L: `${dit}${dah}${dit}${dit}`,
+      M: `${dah}${dah}`,
+      N: `${dah}${dit}`,
+      O: `${dah}${dah}${dah}`,
+      P: `${dit}${dah}${dah}${dit}`,
+      Q: `${dah}${dah}${dit}${dah}`,
+      R: `${dit}${dah}${dit}`,
+      S: `${dit}${dit}${dit}`,
+      T: `${dah}`,
+      U: `${dit}${dit}${dah}`,
+      V: `${dit}${dit}${dit}${dah}`,
+      W: `${dit}${dah}${dah}`,
+      X: `${dah}${dit}${dit}${dah}`,
+      Y: `${dah}${dit}${dah}${dah}`,
+      Z: `${dah}${dah}${dit}${dit}`,
+      "0": `${dah}${dah}${dah}${dah}${dah}`,
+      "1": `${dit}${dah}${dah}${dah}${dah}`,
+      "2": `${dit}${dit}${dah}${dah}${dah}`,
+      "3": `${dit}${dit}${dit}${dah}${dah}`,
+      "4": `${dit}${dit}${dit}${dit}${dah}`,
+      "5": `${dit}${dit}${dit}${dit}${dit}`,
+      "6": `${dah}${dit}${dit}${dit}${dit}`,
+      "7": `${dah}${dah}${dit}${dit}${dit}`,
+      "8": `${dah}${dah}${dah}${dit}${dit}`,
+      "9": `${dah}${dah}${dah}${dah}${dit}`,
+      ".": `${dit}${dah}${dit}${dah}${dit}${dah}`,
+      ",": `${dah}${dah}${dit}${dit}${dah}${dah}`,
+      "?": `${dit}${dit}${dah}${dah}${dit}${dit}`,
+      "/": `${dah}${dit}${dit}${dah}${dit}`,
+      "-": `${dah}${dit}${dit}${dit}${dit}${dah}`,
+      "(": `${dah}${dit}${dah}${dah}${dit}`,
+      ")": `${dah}${dit}${dah}${dah}${dit}${dah}`,
+      "ア": `${dah}${dah}${dit}${dah}${dah}`,
+      "イ": `${dit}${dah}`,
+      "ウ": `${dit}${dit}${dah}`,
+      "エ": `${dah}${dit}${dah}${dah}${dah}`,
+      "オ": `${dit}${dah}${dit}${dit}${dit}`,
+      "カ": `${dit}${dah}${dit}${dit}`,
+      "キ": `${dah}${dit}${dah}${dit}${dit}`,
+      "ク": `${dit}${dit}${dit}${dah}`,
+      "ケ": `${dah}${dit}${dah}${dah}`,
+      "コ": `${dah}${dah}${dah}${dah}`,
+      "サ": `${dah}${dit}${dah}${dit}${dah}`,
+      "シ": `${dah}${dah}${dit}${dah}${dit}`,
+      "ス": `${dah}${dah}${dah}${dit}${dah}`,
+      "セ": `${dit}${dah}${dah}${dah}${dit}`,
+      "ソ": `${dah}${dah}${dah}${dit}`,
+      "タ": `${dah}${dit}`,
+      "チ": `${dit}${dit}${dah}${dit}`,
+      "ツ": `${dit}${dah}${dit}`,
+      "テ": `${dit}${dah}${dah}${dit}${dah}`,
+      "ト": `${dit}${dit}${dah}${dit}${dit}`,
+      "ナ": `${dit}${dah}${dit}`,
+      "ニ": `${dah}${dit}${dah}${dit}`,
+      "ヌ": `${dit}${dit}${dit}${dit}`,
+      "ネ": `${dah}${dah}${dit}${dah}`,
+      "ノ": `${dit}${dit}${dah}${dah}`,
+      "ハ": `${dah}${dit}${dit}${dit}`,
+      "ヒ": `${dah}${dah}${dit}${dit}${dah}`,
+      "フ": `${dah}${dah}${dit}${dit}`,
+      "ヘ": `${dit}`,
+      "ホ": `${dah}${dit}${dit}`,
+      "マ": `${dah}${dit}${dit}${dah}`,
+      "ミ": `${dit}${dit}${dah}${dit}${dah}`,
+      "ム": `${dah}`,
+      "メ": `${dah}${dit}${dit}${dit}${dah}`,
+      "モ": `${dah}${dit}${dit}${dah}${dit}`,
+      "ヤ": `${dit}${dah}${dah}`,
+      "ユ": `${dah}${dit}${dit}${dah}${dah}`,
+      "ヨ": `${dah}${dah}`,
+      "ラ": `${dit}${dit}${dit}`,
+      "リ": `${dah}${dah}${dit}`,
+      "ル": `${dah}${dit}${dah}${dah}${dit}`,
+      "レ": `${dah}${dah}${dah}`,
+      "ロ": `${dit}${dah}${dit}${dah}`,
+      "ワ": `${dah}${dit}${dah}`,
+      "ヰ": `${dit}${dah}${dit}${dit}${dah}`,
+      "ヱ": `${dit}${dah}${dit}${dah}${dah}`,
+      "ヲ": `${dit}${dah}${dah}${dah}`,
+      "ン": `${dit}${dah}${dit}${dah}${dit}`,
+      "゛": `${dit}${dit}`,
+      "゜": `${dit}${dit}${dah}${dah}${dit}`,
+      "ー": `${dit}${dah}${dah}${dit}${dah}`
+    };
+
+    const smallKanaMap = {
+      "ァ": "ア",
+      "ィ": "イ",
+      "ゥ": "ウ",
+      "ェ": "エ",
+      "ォ": "オ",
+      "ャ": "ヤ",
+      "ュ": "ユ",
+      "ョ": "ヨ",
+      "ッ": "ツ",
+      "ヮ": "ワ"
+    };
+
+    const voicedKanaBaseMap = {
+      "ガ": "カ",
+      "ギ": "キ",
+      "グ": "ク",
+      "ゲ": "ケ",
+      "ゴ": "コ",
+      "ザ": "サ",
+      "ジ": "シ",
+      "ズ": "ス",
+      "ゼ": "セ",
+      "ゾ": "ソ",
+      "ダ": "タ",
+      "ヂ": "チ",
+      "ヅ": "ツ",
+      "デ": "テ",
+      "ド": "ト",
+      "バ": "ハ",
+      "ビ": "ヒ",
+      "ブ": "フ",
+      "ベ": "ヘ",
+      "ボ": "ホ",
+      "ヴ": "ウ"
+    };
+
+    const semiVoicedKanaBaseMap = {
+      "パ": "ハ",
+      "ピ": "ヒ",
+      "プ": "フ",
+      "ペ": "ヘ",
+      "ポ": "ホ"
+    };
+
+    Object.keys(voicedKanaBaseMap).forEach((char) => {
+      MORSE_MAP[char] = `${MORSE_MAP[voicedKanaBaseMap[char]]} ${MORSE_MAP["゛"]}`;
+    });
+
+    Object.keys(semiVoicedKanaBaseMap).forEach((char) => {
+      MORSE_MAP[char] = `${MORSE_MAP[semiVoicedKanaBaseMap[char]]} ${MORSE_MAP["゜"]}`;
+    });
+
+    const appState = {
+      wavBlob: null,
+      objectUrl: null,
+      converting: false,
+      unsupportedText: ""
+    };
+
+    const inputText = document.getElementById("inputText");
+    const convertButton = document.getElementById("convertButton");
+    const saveButton = document.getElementById("saveButton");
+    const status = document.getElementById("status");
+    const audioPreview = document.getElementById("audioPreview");
+
+    function setStatus(message) {
+      status.textContent = message;
+    }
+
+    function setSaveButtonEnabled(enabled) {
+      saveButton.disabled = !enabled;
+      saveButton.classList.toggle("opacity-40", !enabled);
+      saveButton.classList.toggle("cursor-not-allowed", !enabled);
+    }
+
+    function normalizeInputText(text) {
+      const nfkcText = text.normalize("NFKC").toUpperCase();
+      const katakanaText = nfkcText.replace(/[\u3041-\u3096]/g, (match) => String.fromCharCode(match.charCodeAt(0) + 0x60));
+      return Array.from(katakanaText).map((char) => smallKanaMap[char] || char).join("");
+    }
+
+    function stopPlaybackIfNeeded() {
+      audioPreview.pause();
+      audioPreview.currentTime = 0;
+    }
+
+    function compileMorseEntries(text) {
+      const entries = [];
+      const unsupportedChars = [];
+
+      for (const char of text) {
+        if (char === " ") {
+          entries.push({ type: "wordGap" });
+          continue;
+        }
+
+        const code = MORSE_MAP[char];
+        if (!code) {
+          if (!unsupportedChars.includes(char)) {
+            unsupportedChars.push(char);
+          }
+          continue;
+        }
+
+        const symbols = [];
+        const segments = code.split(" ");
+        segments.forEach((segment, segmentIndex) => {
+          Array.from(segment).forEach((sign, signIndex, array) => {
+            symbols.push(sign === dit ? "dit" : "dah");
+            if (signIndex < array.length - 1) {
+              symbols.push("intraGap");
+            }
+          });
+          if (segmentIndex < segments.length - 1) {
+            symbols.push("charGap");
+          }
+        });
+
+        entries.push({ type: "char", symbols });
+      }
+
+      return { entries, unsupportedChars };
+    }
+
+    function buildTimeline(entries) {
+      const timeline = [];
+
+      for (let i = 0; i < entries.length; i += 1) {
+        const current = entries[i];
+        const prev = i > 0 ? entries[i - 1] : null;
+        const next = i + 1 < entries.length ? entries[i + 1] : null;
+
+        if (current.type === "wordGap") {
+          if (prev && prev.type === "char" && next && next.type === "char") {
+            timeline.push("wordGap");
+          }
+          continue;
+        }
+
+        timeline.push(...current.symbols);
+        if (next && next.type === "char") {
+          timeline.push("charGap");
+        }
+      }
+
+      return timeline;
+    }
+
+    function durationBySymbol(symbol) {
+      if (symbol === "dit") {
+        return unitSec;
+      }
+      if (symbol === "dah") {
+        return unitSec * 3;
+      }
+      if (symbol === "intraGap") {
+        return unitSec;
+      }
+      if (symbol === "charGap") {
+        return unitSec * 3;
+      }
+      if (symbol === "wordGap") {
+        return unitSec * 7;
+      }
+      return 0;
+    }
+
+    async function renderOfflineAudio(timeline) {
+      const totalSec = timeline.reduce((sum, symbol) => sum + durationBySymbol(symbol), 0);
+      const frameCount = Math.max(1, Math.ceil(totalSec * sampleRate));
+      const offlineContext = new OfflineAudioContext(1, frameCount, sampleRate);
+
+      const oscillator = offlineContext.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(toneFrequency, 0);
+
+      const gainNode = offlineContext.createGain();
+      gainNode.gain.setValueAtTime(0, 0);
+
+      oscillator.connect(gainNode);
+      gainNode.connect(offlineContext.destination);
+
+      let cursor = 0;
+      timeline.forEach((symbol) => {
+        const duration = durationBySymbol(symbol);
+        if (symbol === "dit" || symbol === "dah") {
+          const attack = Math.min(0.004, duration / 6);
+          const release = Math.min(0.004, duration / 6);
+          gainNode.gain.setValueAtTime(0, cursor);
+          gainNode.gain.linearRampToValueAtTime(toneAmplitude, cursor + attack);
+          gainNode.gain.setValueAtTime(toneAmplitude, Math.max(cursor + attack, cursor + duration - release));
+          gainNode.gain.linearRampToValueAtTime(0, cursor + duration);
+        }
+        cursor += duration;
+      });
+
+      oscillator.start(0);
+      oscillator.stop(totalSec);
+
+      return offlineContext.startRendering();
+    }
+
+    function audioBufferToWavBlob(audioBuffer) {
+      const channelData = audioBuffer.getChannelData(0);
+      const pcmData = new Int16Array(channelData.length);
+
+      for (let i = 0; i < channelData.length; i += 1) {
+        const clamped = Math.max(-1, Math.min(1, channelData[i]));
+        pcmData[i] = Math.round(clamped < 0 ? clamped * 32768 : clamped * 32767);
+      }
+
+      const dataByteLength = pcmData.length * 2;
+      const wavBuffer = new ArrayBuffer(44 + dataByteLength);
+      const view = new DataView(wavBuffer);
+
+      function writeAscii(offset, text) {
+        for (let i = 0; i < text.length; i += 1) {
+          view.setUint8(offset + i, text.charCodeAt(i));
+        }
+      }
+
+      writeAscii(0, "RIFF");
+      view.setUint32(4, 36 + dataByteLength, true);
+      writeAscii(8, "WAVE");
+      writeAscii(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeAscii(36, "data");
+      view.setUint32(40, dataByteLength, true);
+
+      let offset = 44;
+      for (let i = 0; i < pcmData.length; i += 1) {
+        view.setInt16(offset, pcmData[i], true);
+        offset += 2;
+      }
+
+      return new Blob([wavBuffer], { type: "audio/wav" });
+    }
+
+    async function handleConvertClick() {
+      if (appState.converting) {
+        return;
+      }
+
+      const normalizedText = normalizeInputText(inputText.value || "");
+      if (!normalizedText.trim()) {
+        setStatus("入力が空です");
+        return;
+      }
+
+      appState.converting = true;
+      stopPlaybackIfNeeded();
+      setSaveButtonEnabled(false);
+      setStatus("変換中...");
+
+      try {
+        const { entries, unsupportedChars } = compileMorseEntries(normalizedText);
+        const timeline = buildTimeline(entries);
+
+        if (timeline.length === 0) {
+          setStatus("変換可能な文字がありません");
+          return;
+        }
+
+        const audioBuffer = await renderOfflineAudio(timeline);
+        const wavBlob = audioBufferToWavBlob(audioBuffer);
+
+        if (appState.objectUrl) {
+          URL.revokeObjectURL(appState.objectUrl);
+        }
+
+        appState.wavBlob = wavBlob;
+        appState.objectUrl = URL.createObjectURL(wavBlob);
+        appState.unsupportedText = unsupportedChars.join("、");
+
+        audioPreview.src = appState.objectUrl;
+        await audioPreview.play();
+
+        if (appState.unsupportedText) {
+          setStatus(`一部未対応文字（${appState.unsupportedText}）をスキップしました`);
+        } else {
+          setStatus("保存準備完了");
+        }
+
+        setSaveButtonEnabled(true);
+      } catch (error) {
+        setStatus("変換エラーが発生しました");
+      } finally {
+        appState.converting = false;
+      }
+    }
+
+    function handleSaveClick() {
+      if (!appState.objectUrl) {
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.href = appState.objectUrl;
+      link.download = "morse.wav";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    convertButton.addEventListener("click", handleConvertClick);
+    saveButton.addEventListener("click", handleSaveClick);
+
+    audioPreview.addEventListener("ended", () => {
+      if (appState.unsupportedText) {
+        setStatus(`一部未対応文字（${appState.unsupportedText}）をスキップしました / 再生完了`);
+      } else {
+        setStatus("再生完了");
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (appState.objectUrl) {
+        URL.revokeObjectURL(appState.objectUrl);
+      }
+    });
+  </script>
+</body>
+</html>
